@@ -42,6 +42,94 @@ Compiler::~Compiler() {
   // Destructor
 }
 
+void Compiler::process_ptr_inc() {
+  llvm::Value* ptr =
+      builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
+  llvm::Value* newPtr = builder->CreateGEP(
+      builder->getInt8Ty(), ptr, builder->getInt32(1), "new_ptr");
+  builder->CreateStore(newPtr, dataPtrGlobal);
+}
+
+void Compiler::process_ptr_dec() {
+  llvm::Value* ptr =
+      builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
+  llvm::Value* newPtr = builder->CreateGEP(
+      builder->getInt8Ty(), ptr, builder->getInt32(-1), "new_ptr");
+  builder->CreateStore(newPtr, dataPtrGlobal);
+}
+
+void Compiler::process_val_inc() {
+  llvm::Value* ptr =
+      builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
+  llvm::Value* val =
+      builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
+  llvm::Value* newVal =
+      builder->CreateAdd(val, builder->getInt8(1), "new_val");
+  builder->CreateStore(newVal, ptr);
+}
+
+void Compiler::process_val_dec() {
+  llvm::Value* ptr =
+      builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
+  llvm::Value* val =
+      builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
+  llvm::Value* newVal =
+      builder->CreateSub(val, builder->getInt8(1), "new_val");
+  builder->CreateStore(newVal, ptr);
+}
+
+void Compiler::process_output() {
+  llvm::Value* ptr =
+      builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
+  llvm::Value* val =
+      builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
+  builder->CreateCall(putcharFunc,
+                      {builder->CreateZExt(val, builder->getInt32Ty())});
+}
+
+void Compiler::process_input() {
+  llvm::Value* val = builder->CreateCall(getcharFunc, {}, "val");
+  llvm::Value* ptr =
+      builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
+  builder->CreateStore(builder->CreateTrunc(val, builder->getInt8Ty()),
+                       ptr);
+}
+
+void Compiler::process_loop_start() {
+  llvm::Function* mainFunc = builder->GetInsertBlock()->getParent();
+  llvm::BasicBlock* loopCond =
+      llvm::BasicBlock::Create(*context, "loop_cond", mainFunc);
+  llvm::BasicBlock* loopBody =
+      llvm::BasicBlock::Create(*context, "loop_body", mainFunc);
+  llvm::BasicBlock* loopEnd =
+      llvm::BasicBlock::Create(*context, "loop_end", mainFunc);
+
+  builder->CreateBr(loopCond);
+  builder->SetInsertPoint(loopCond);
+
+  llvm::Value* ptr =
+      builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
+  llvm::Value* val =
+      builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
+  llvm::Value* cond =
+      builder->CreateICmpNE(val, builder->getInt8(0), "cond");
+  builder->CreateCondBr(cond, loopBody, loopEnd);
+
+  builder->SetInsertPoint(loopBody);
+  loopStack.push({loopCond, loopEnd});
+}
+
+void Compiler::process_loop_end() {
+  if (loopStack.empty()) {
+    std::cerr << "Error: unmatched ]" << std::endl;
+    return;
+  }
+  std::pair<llvm::BasicBlock*, llvm::BasicBlock*> loop = loopStack.top();
+  loopStack.pop();
+  builder->CreateBr(loop.first);
+  builder->SetInsertPoint(loop.second);
+}
+
 void Compiler::compile(const char* source, const char* dest) {
   std::ifstream file(source);
   if (!file.is_open()) {
@@ -81,104 +169,39 @@ void Compiler::compile(const char* source, const char* dest) {
   // Create getchar and putchar functions
   llvm::FunctionType* putcharFuncType = llvm::FunctionType::get(
       builder->getInt32Ty(), {builder->getInt32Ty()}, false);
-  llvm::FunctionCallee putcharFunc =
-      module->getOrInsertFunction("putchar", putcharFuncType);
+  putcharFunc = module->getOrInsertFunction("putchar", putcharFuncType);
+
+  llvm::FunctionType* getcharFuncType =
+      llvm::FunctionType::get(builder->getInt32Ty(), false);
+  getcharFunc = module->getOrInsertFunction("getchar", getcharFuncType);
 
   std::cout << "Compiling " << source << std::endl;
   for (char command : commands) {
     switch (command) {
-      case '>': {
-        llvm::Value* ptr =
-            builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
-        llvm::Value* newPtr = builder->CreateGEP(
-            builder->getInt8Ty(), ptr, builder->getInt32(1), "new_ptr");
-        builder->CreateStore(newPtr, dataPtrGlobal);
+      case '>':
+        process_ptr_inc();
         break;
-      }
-      case '<': {
-        llvm::Value* ptr =
-            builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
-        llvm::Value* newPtr = builder->CreateGEP(
-            builder->getInt8Ty(), ptr, builder->getInt32(-1), "new_ptr");
-        builder->CreateStore(newPtr, dataPtrGlobal);
+      case '<':
+        process_ptr_dec();
         break;
-      }
-      case '+': {
-        llvm::Value* ptr =
-            builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
-        llvm::Value* val =
-            builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
-        llvm::Value* newVal =
-            builder->CreateAdd(val, builder->getInt8(1), "new_val");
-        builder->CreateStore(newVal, ptr);
+      case '+':
+        process_val_inc();
         break;
-      }
-      case '-': {
-        llvm::Value* ptr =
-            builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
-        llvm::Value* val =
-            builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
-        llvm::Value* newVal =
-            builder->CreateSub(val, builder->getInt8(1), "new_val");
-        builder->CreateStore(newVal, ptr);
+      case '-':
+        process_val_dec();
         break;
-      }
-      case '.': {
-        llvm::Value* ptr =
-            builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
-        llvm::Value* val =
-            builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
-        builder->CreateCall(putcharFunc,
-                            {builder->CreateZExt(val, builder->getInt32Ty())});
+      case '.':
+        process_output();
         break;
-      }
-      case ',': {
-        llvm::FunctionType* getcharFuncType =
-            llvm::FunctionType::get(builder->getInt32Ty(), false);
-        llvm::FunctionCallee getcharFunc =
-            module->getOrInsertFunction("getchar", getcharFuncType);
-        llvm::Value* val = builder->CreateCall(getcharFunc, {}, "val");
-        llvm::Value* ptr =
-            builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
-        builder->CreateStore(builder->CreateTrunc(val, builder->getInt8Ty()),
-                             ptr);
+      case ',':
+        process_input();
         break;
-      }
-      case '[': {
-        llvm::Function* mainFunc = builder->GetInsertBlock()->getParent();
-        llvm::BasicBlock* loopCond =
-            llvm::BasicBlock::Create(*context, "loop_cond", mainFunc);
-        llvm::BasicBlock* loopBody =
-            llvm::BasicBlock::Create(*context, "loop_body", mainFunc);
-        llvm::BasicBlock* loopEnd =
-            llvm::BasicBlock::Create(*context, "loop_end", mainFunc);
-
-        builder->CreateBr(loopCond);
-        builder->SetInsertPoint(loopCond);
-
-        llvm::Value* ptr =
-            builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
-        llvm::Value* val =
-            builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
-        llvm::Value* cond =
-            builder->CreateICmpNE(val, builder->getInt8(0), "cond");
-        builder->CreateCondBr(cond, loopBody, loopEnd);
-
-        builder->SetInsertPoint(loopBody);
-        loopStack.push({loopCond, loopEnd});
+      case '[':
+        process_loop_start();
         break;
-      }
-      case ']': {
-        if (loopStack.empty()) {
-          std::cerr << "Error: unmatched ]" << std::endl;
-          return;
-        }
-        std::pair<llvm::BasicBlock*, llvm::BasicBlock*> loop = loopStack.top();
-        loopStack.pop();
-        builder->CreateBr(loop.first);
-        builder->SetInsertPoint(loop.second);
+      case ']':
+        process_loop_end();
         break;
-      }
     }
   }
 

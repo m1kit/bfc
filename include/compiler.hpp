@@ -23,11 +23,24 @@ public:
 
 private:
     std::unique_ptr<llvm::LLVMContext> context;
-    std::unique_ptr<llvm::Module> module;
-    std::unique_ptr<llvm::IRBuilder<>> builder;
-    std::stack<std::pair<llvm::BasicBlock*, llvm::BasicBlock*>> loopStack;
-    llvm::GlobalVariable* dataPtrGlobal;
-    llvm::PointerType* int8PtrType;
+  std::unique_ptr<llvm::Module> module;
+  std::unique_ptr<llvm::IRBuilder<>> builder;
+  llvm::PointerType* int8PtrType;
+  llvm::GlobalVariable* dataPtrGlobal;
+  std::stack<std::pair<llvm::BasicBlock*, llvm::BasicBlock*>> loopStack;
+
+  // Function declarations for Brainfuck instructions
+  void process_ptr_inc();
+  void process_ptr_dec();
+  void process_val_inc();
+  void process_val_dec();
+  void process_output();
+  void process_input();
+  void process_loop_start();
+  void process_loop_end();
+
+  llvm::FunctionCallee putcharFunc;
+  llvm::FunctionCallee getcharFunc;
 };
 
 #endif // COMPILER_HPP
