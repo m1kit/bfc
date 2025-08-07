@@ -1,0 +1,15 @@
+# Build artifacts
+build/
+
+# Env
+.env.local
+
+# LLVM IR files
+*.ll
+
+# Test case outputs
+testcases/*/test_executable
+testcases/*/actual.out
+
+# VSCode
+.vscode/
