@@ -38,51 +38,126 @@ Compiler::Compiler() {
   // Initialize int8PtrType and dataPtrGlobal as members
   int8PtrType = llvm::PointerType::get(builder->getInt8Ty(), 0);
   dataPtrGlobal = nullptr;
+  ptr_inc_func_ = nullptr;
+  ptr_dec_func_ = nullptr;
+  val_inc_func_ = nullptr;
+  val_dec_func_ = nullptr;
+  output_func_ = nullptr;
+  input_func_ = nullptr;
+  putcharFunc = llvm::FunctionCallee();
+  getcharFunc = llvm::FunctionCallee();
+  forkFunc = llvm::FunctionCallee();
 }
 
 Compiler::~Compiler() {
   // Destructor
 }
 
-void Compiler::process_ptr_inc() {
+void Compiler::create_ptr_inc_func() {
+  auto* current_block = builder->GetInsertBlock();
+  auto* func_type = llvm::FunctionType::get(builder->getVoidTy(), false);
+  ptr_inc_func_ = llvm::Function::Create(
+      func_type, llvm::Function::InternalLinkage, "ptr_inc", module.get());
+  ptr_inc_func_->addFnAttr(llvm::Attribute::AlwaysInline);
+  auto* entry = llvm::BasicBlock::Create(*context, "entry", ptr_inc_func_);
+  builder->SetInsertPoint(entry);
+
   llvm::Value* ptr = builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
   llvm::Value* newPtr = builder->CreateGEP(builder->getInt8Ty(), ptr,
                                            builder->getInt32(1), "new_ptr");
   builder->CreateStore(newPtr, dataPtrGlobal);
+  builder->CreateRetVoid();
+
+  builder->SetInsertPoint(current_block);
 }
 
-void Compiler::process_ptr_dec() {
+void Compiler::create_ptr_dec_func() {
+  auto* current_block = builder->GetInsertBlock();
+  auto* func_type = llvm::FunctionType::get(builder->getVoidTy(), false);
+  ptr_dec_func_ = llvm::Function::Create(
+      func_type, llvm::Function::InternalLinkage, "ptr_dec", module.get());
+  ptr_dec_func_->addFnAttr(llvm::Attribute::AlwaysInline);
+  auto* entry = llvm::BasicBlock::Create(*context, "entry", ptr_dec_func_);
+  builder->SetInsertPoint(entry);
+
   llvm::Value* ptr = builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
   llvm::Value* newPtr = builder->CreateGEP(builder->getInt8Ty(), ptr,
                                            builder->getInt32(-1), "new_ptr");
   builder->CreateStore(newPtr, dataPtrGlobal);
+  builder->CreateRetVoid();
+
+  builder->SetInsertPoint(current_block);
 }
 
-void Compiler::process_val_inc() {
+void Compiler::create_val_inc_func() {
+  auto* current_block = builder->GetInsertBlock();
+  auto* func_type = llvm::FunctionType::get(builder->getVoidTy(), false);
+  val_inc_func_ = llvm::Function::Create(
+      func_type, llvm::Function::InternalLinkage, "val_inc", module.get());
+  val_inc_func_->addFnAttr(llvm::Attribute::AlwaysInline);
+  auto* entry = llvm::BasicBlock::Create(*context, "entry", val_inc_func_);
+  builder->SetInsertPoint(entry);
+
   llvm::Value* ptr = builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
   llvm::Value* val = builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
   llvm::Value* newVal = builder->CreateAdd(val, builder->getInt8(1), "new_val");
   builder->CreateStore(newVal, ptr);
+  builder->CreateRetVoid();
+
+  builder->SetInsertPoint(current_block);
 }
 
-void Compiler::process_val_dec() {
+void Compiler::create_val_dec_func() {
+  auto* current_block = builder->GetInsertBlock();
+  auto* func_type = llvm::FunctionType::get(builder->getVoidTy(), false);
+  val_dec_func_ = llvm::Function::Create(
+      func_type, llvm::Function::InternalLinkage, "val_dec", module.get());
+  val_dec_func_->addFnAttr(llvm::Attribute::AlwaysInline);
+  auto* entry = llvm::BasicBlock::Create(*context, "entry", val_dec_func_);
+  builder->SetInsertPoint(entry);
+
   llvm::Value* ptr = builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
   llvm::Value* val = builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
   llvm::Value* newVal = builder->CreateSub(val, builder->getInt8(1), "new_val");
   builder->CreateStore(newVal, ptr);
+  builder->CreateRetVoid();
+
+  builder->SetInsertPoint(current_block);
 }
 
-void Compiler::process_output() {
+void Compiler::create_output_func() {
+  auto* current_block = builder->GetInsertBlock();
+  auto* func_type = llvm::FunctionType::get(builder->getVoidTy(), false);
+  output_func_ = llvm::Function::Create(
+      func_type, llvm::Function::InternalLinkage, "output", module.get());
+  output_func_->addFnAttr(llvm::Attribute::AlwaysInline);
+  auto* entry = llvm::BasicBlock::Create(*context, "entry", output_func_);
+  builder->SetInsertPoint(entry);
+
   llvm::Value* ptr = builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
   llvm::Value* val = builder->CreateLoad(builder->getInt8Ty(), ptr, "val");
   builder->CreateCall(putcharFunc,
                       {builder->CreateZExt(val, builder->getInt32Ty())});
+  builder->CreateRetVoid();
+
+  builder->SetInsertPoint(current_block);
 }
 
-void Compiler::process_input() {
+void Compiler::create_input_func() {
+  auto* current_block = builder->GetInsertBlock();
+  auto* func_type = llvm::FunctionType::get(builder->getVoidTy(), false);
+  input_func_ = llvm::Function::Create(
+      func_type, llvm::Function::InternalLinkage, "input", module.get());
+  input_func_->addFnAttr(llvm::Attribute::AlwaysInline);
+  auto* entry = llvm::BasicBlock::Create(*context, "entry", input_func_);
+  builder->SetInsertPoint(entry);
+
   llvm::Value* val = builder->CreateCall(getcharFunc, {}, "val");
   llvm::Value* ptr = builder->CreateLoad(int8PtrType, dataPtrGlobal, "ptr");
   builder->CreateStore(builder->CreateTrunc(val, builder->getInt8Ty()), ptr);
+  builder->CreateRetVoid();
+
+  builder->SetInsertPoint(current_block);
 }
 
 void Compiler::process_loop_start() {
@@ -199,29 +274,37 @@ void Compiler::compile(const char* source, const char* dest) {
       llvm::FunctionType::get(builder->getInt32Ty(), false);
   getcharFunc = module->getOrInsertFunction("getchar", getcharFuncType);
 
-  llvm::FunctionType* forkFuncType = llvm::FunctionType::get(builder->getInt32Ty(), false);
+  llvm::FunctionType* forkFuncType =
+      llvm::FunctionType::get(builder->getInt32Ty(), false);
   forkFunc = module->getOrInsertFunction("fork", forkFuncType);
+
+  create_ptr_inc_func();
+  create_ptr_dec_func();
+  create_val_inc_func();
+  create_val_dec_func();
+  create_output_func();
+  create_input_func();
 
   std::cout << "Compiling " << source << std::endl;
   for (char command : commands) {
     switch (command) {
       case '>':
-        process_ptr_inc();
+        builder->CreateCall(ptr_inc_func_);
         break;
       case '<':
-        process_ptr_dec();
+        builder->CreateCall(ptr_dec_func_);
         break;
       case '+':
-        process_val_inc();
+        builder->CreateCall(val_inc_func_);
         break;
       case '-':
-        process_val_dec();
+        builder->CreateCall(val_dec_func_);
         break;
       case '.':
-        process_output();
+        builder->CreateCall(output_func_);
         break;
       case ',':
-        process_input();
+        builder->CreateCall(input_func_);
         break;
       case '[':
         process_loop_start();

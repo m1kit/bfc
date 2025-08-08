@@ -3,11 +3,13 @@
 // found in the LICENSE.md file.
 
 #include <iostream>
+
 #include "compiler.hpp"
 
 int main(int argc, char** argv) {
   if (argc < 2 || argc > 3) {
-    std::cerr << "Usage: " << argv[0] << " <input.bf> [<output.ll>]" << std::endl;
+    std::cerr << "Usage: " << argv[0] << " <input.bf> [<output.ll>]"
+              << std::endl;
     return 1;
   }
 

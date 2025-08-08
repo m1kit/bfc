@@ -1,5 +1,5 @@
 BasedOnStyle: Chromium
-Standard: Cpp17
+Standard: c++17
 InsertBraces: true
 InsertNewlineAtEOF: true
 IncludeBlocks: Regroup
