@@ -14,15 +14,15 @@
 #include "llvm/IR/Module.h"
 
 class Compiler {
-public:
-    Compiler();
-    ~Compiler();
+ public:
+  Compiler();
+  ~Compiler();
 
-    void compile(const char* source, const char* dest);
-    void emitExecutable(const char* filename);
+  void compile(const char* source, const char* dest);
+  void emitExecutable(const char* filename);
 
-private:
-    std::unique_ptr<llvm::LLVMContext> context;
+ private:
+  std::unique_ptr<llvm::LLVMContext> context;
   std::unique_ptr<llvm::Module> module;
   std::unique_ptr<llvm::IRBuilder<>> builder;
   llvm::PointerType* int8PtrType;
@@ -38,9 +38,11 @@ private:
   void process_input();
   void process_loop_start();
   void process_loop_end();
+  void process_fork();
 
   llvm::FunctionCallee putcharFunc;
   llvm::FunctionCallee getcharFunc;
+  llvm::FunctionCallee forkFunc;
 };
 
-#endif // COMPILER_HPP
+#endif  // COMPILER_HPP
