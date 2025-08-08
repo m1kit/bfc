@@ -256,27 +256,26 @@ void Compiler::compile(const char* source, const char* dest) {
   dataPtrGlobal->setInitializer(llvm::ConstantPointerNull::get(int8PtrType));
 
   // Allocate memory using calloc and store in global dataPtr
-  llvm::FunctionType* callocType = llvm::FunctionType::get(
-      int8PtrType, {builder->getInt32Ty(), builder->getInt32Ty()}, false);
+  llvm::FunctionType* callocType =
+      llvm::FunctionType::get(int8PtrType, {}, false);
   llvm::FunctionCallee callocFunc =
-      module->getOrInsertFunction("calloc", callocType);
-  llvm::Value* allocatedMemory = builder->CreateCall(
-      callocFunc, {builder->getInt32(30000), builder->getInt32(1)},
-      "allocated_memory");
+      module->getOrInsertFunction("bf_create_tape", callocType);
+  llvm::Value* allocatedMemory =
+      builder->CreateCall(callocFunc, {}, "allocated_memory");
   builder->CreateStore(allocatedMemory, dataPtrGlobal);
 
   // Create getchar and putchar functions
   llvm::FunctionType* putcharFuncType = llvm::FunctionType::get(
       builder->getInt32Ty(), {builder->getInt32Ty()}, false);
-  putcharFunc = module->getOrInsertFunction("putchar", putcharFuncType);
+  putcharFunc = module->getOrInsertFunction("bf_putchar", putcharFuncType);
 
   llvm::FunctionType* getcharFuncType =
       llvm::FunctionType::get(builder->getInt32Ty(), false);
-  getcharFunc = module->getOrInsertFunction("getchar", getcharFuncType);
+  getcharFunc = module->getOrInsertFunction("bf_getc", getcharFuncType);
 
   llvm::FunctionType* forkFuncType =
       llvm::FunctionType::get(builder->getInt32Ty(), false);
-  forkFunc = module->getOrInsertFunction("fork", forkFuncType);
+  forkFunc = module->getOrInsertFunction("bf_fork", forkFuncType);
 
   create_ptr_inc_func();
   create_ptr_dec_func();

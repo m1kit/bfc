@@ -1,9 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 project(brainfuck_compiler)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
 # Use llvm-config to get compiler and linker flags
 execute_process(
     COMMAND llvm-config --cxxflags
@@ -18,7 +15,11 @@ execute_process(
 
 include_directories(include)
 
-add_executable(brainfuck_compiler src/main.cpp src/compiler.cpp)
+add_executable(brainfuck_compiler src/main.cpp src/compiler.cpp rtlib/lib.c)
+set_target_properties(brainfuck_compiler PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+)
 
 # Add LLVM flags to the target
 separate_arguments(LLVM_CXX_FLAGS_LIST NATIVE_COMMAND ${LLVM_CXX_FLAGS})

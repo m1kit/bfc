@@ -4,6 +4,10 @@ set -e
 
 COMPILER=./build/brainfuck_compiler
 CLANG=clang++
+CC=clang
+
+# Compile the C runtime library
+$CC -c rtlib/lib.c -o build/lib.o
 
 for test_dir in testcases/*; do
     if [ -d "$test_dir" ]; then
@@ -21,7 +25,7 @@ for test_dir in testcases/*; do
         $COMPILER "$bf_file" "$ll_file"
 
         # Compile LLVM IR to executable
-        $CLANG "$ll_file" -o "$executable"
+        $CLANG "$ll_file" build/lib.o -o "$executable"
 
         # Run executable
         if [ -f "$input_file" ]; then
