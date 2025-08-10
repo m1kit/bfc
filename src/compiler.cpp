@@ -109,13 +109,18 @@ void Compiler::create_val_inc_func() {
   auto* entry = llvm::BasicBlock::Create(*context_, "entry", val_inc_func_);
   builder_->SetInsertPoint(entry);
 
-  // Implement '+': increment value at current pointer.
+  // Implement '+': atomically increment value at current pointer.
   llvm::Value* ptr =
       builder_->CreateLoad(int8_ptr_type_, data_ptr_global_, "ptr");
-  llvm::Value* val = builder_->CreateLoad(builder_->getInt8Ty(), ptr, "val");
-  llvm::Value* new_val =
-      builder_->CreateAdd(val, builder_->getInt8(1), "new_val");
-  builder_->CreateStore(new_val, ptr);
+
+  // Use atomic read-modify-write add operation for thread safety
+  builder_->CreateAtomicRMW(
+      llvm::AtomicRMWInst::Add,  // Operation: Add
+      ptr,                       // Pointer to memory location
+      builder_->getInt8(1),      // Value to add
+      llvm::MaybeAlign(),        // Default alignment
+      llvm::AtomicOrdering::SequentiallyConsistent  // Memory ordering
+  );
   builder_->CreateRetVoid();
 
   if (current_block) {
@@ -132,13 +137,18 @@ void Compiler::create_val_dec_func() {
   auto* entry = llvm::BasicBlock::Create(*context_, "entry", val_dec_func_);
   builder_->SetInsertPoint(entry);
 
-  // Implement '-': decrement value at current pointer.
+  // Implement '-': atomically decrement value at current pointer.
   llvm::Value* ptr =
       builder_->CreateLoad(int8_ptr_type_, data_ptr_global_, "ptr");
-  llvm::Value* val = builder_->CreateLoad(builder_->getInt8Ty(), ptr, "val");
-  llvm::Value* new_val =
-      builder_->CreateSub(val, builder_->getInt8(1), "new_val");
-  builder_->CreateStore(new_val, ptr);
+
+  // Use atomic read-modify-write sub operation for thread safety
+  builder_->CreateAtomicRMW(
+      llvm::AtomicRMWInst::Sub,  // Operation: Subtract
+      ptr,                       // Pointer to memory location
+      builder_->getInt8(1),      // Value to subtract
+      llvm::MaybeAlign(),        // Default alignment
+      llvm::AtomicOrdering::SequentiallyConsistent  // Memory ordering
+  );
   builder_->CreateRetVoid();
 
   if (current_block) {
