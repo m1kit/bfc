@@ -49,45 +49,12 @@ Compiler::Compiler() {
   val_dec_func_ = nullptr;
   output_func_ = nullptr;
   input_func_ = nullptr;
-  child_trampoline_func_ = nullptr;
   putchar_func_ = llvm::FunctionCallee();
   getchar_func_ = llvm::FunctionCallee();
   fork_func_ = llvm::FunctionCallee();
 }
 
 Compiler::~Compiler() = default;
-
-void Compiler::create_child_trampoline_func() {
-  auto* current_block = builder_->GetInsertBlock();
-
-  llvm::FunctionType* func_type =
-      llvm::FunctionType::get(builder_->getVoidTy(), {int8_ptr_type_}, false);
-
-  child_trampoline_func_ =
-      llvm::Function::Create(func_type, llvm::Function::InternalLinkage,
-                             "bf_child_trampoline", module_.get());
-  child_trampoline_func_->arg_begin()->setName("resume_addr");
-
-  llvm::BasicBlock* entry =
-      llvm::BasicBlock::Create(*context_, "entry", child_trampoline_func_);
-  builder_->SetInsertPoint(entry);
-
-  // Child process logic: increment pointer and set value to 1.
-  llvm::Value* ptr_child =
-      builder_->CreateLoad(int8_ptr_type_, data_ptr_global_, "ptr_child");
-  llvm::Value* new_ptr_child = builder_->CreateGEP(
-      builder_->getInt8Ty(), ptr_child, builder_->getInt32(1), "new_ptr_child");
-  builder_->CreateStore(new_ptr_child, data_ptr_global_);
-  builder_->CreateStore(builder_->getInt8(1), new_ptr_child);
-
-  // Continue execution from the resume address.
-  builder_->CreateCall(bf_body_func_, {child_trampoline_func_->arg_begin()});
-  builder_->CreateRetVoid();
-
-  if (current_block) {
-    builder_->SetInsertPoint(current_block);
-  }
-}
 
 void Compiler::create_ptr_inc_func() {
   auto* current_block = builder_->GetInsertBlock();
@@ -298,12 +265,17 @@ void Compiler::compile(const char* source, const char* dest) {
       llvm::FunctionType::get(builder_->getInt32Ty(), false);
   getchar_func_ = module_->getOrInsertFunction("bf_getc", getchar_func_type);
 
+  // Declare bf_fork function: (bf_body_func, resume_addr, data_ptr_addr) ->
+  // void
   llvm::FunctionType* child_func_ty =
       llvm::FunctionType::get(builder_->getVoidTy(), {int8_ptr_type_}, false);
   llvm::PointerType* child_func_ptr_ty =
       llvm::PointerType::get(child_func_ty, 0);
+  llvm::PointerType* data_ptr_addr_ty =
+      llvm::PointerType::get(int8_ptr_type_, 0);
   llvm::FunctionType* fork_func_type = llvm::FunctionType::get(
-      builder_->getVoidTy(), {child_func_ptr_ty, int8_ptr_type_}, false);
+      builder_->getVoidTy(),
+      {child_func_ptr_ty, int8_ptr_type_, data_ptr_addr_ty}, false);
   fork_func_ = module_->getOrInsertFunction("bf_fork", fork_func_type);
 
   llvm::FunctionType* wait_threads_func_type =
@@ -319,7 +291,6 @@ void Compiler::compile(const char* source, const char* dest) {
   create_output_func();
   create_input_func();
   create_bf_body_func();
-  create_child_trampoline_func();
 
   // Create basic blocks for the Brainfuck program body.
   llvm::BasicBlock* body_entry_block =
@@ -389,16 +360,22 @@ void Compiler::compile(const char* source, const char* dest) {
         builder_->CreateBr(block_addrs_[jump_map[i]]);
         break;
       case 'Y': {
-        // Fork instruction: create child process and continue.
-        // Parent must save pointer BEFORE fork to avoid race condition.
+        // Fork instruction: creates child thread with Brainfuck fork semantics
+        // Parent: sets current cell to 0 and continues
+        // Child: increments pointer, sets new cell to 1, and continues
+
+        // Parent must save pointer BEFORE fork to avoid race condition
         llvm::Value* ptr_parent = builder_->CreateLoad(
             int8_ptr_type_, data_ptr_global_, "ptr_parent");
 
         llvm::Value* resume_addr =
             llvm::BlockAddress::get(bf_body_func_, next_block);
-        builder_->CreateCall(fork_func_, {child_trampoline_func_, resume_addr});
 
-        // Parent process: set current cell to 0 using saved pointer.
+        // Call bf_fork(bf_body_func, resume_addr, &data_ptr_global)
+        builder_->CreateCall(fork_func_,
+                             {bf_body_func_, resume_addr, data_ptr_global_});
+
+        // Parent process: set current cell to 0 using saved pointer
         builder_->CreateStore(builder_->getInt8(0), ptr_parent);
         builder_->CreateBr(next_block);
         break;

@@ -41,7 +41,6 @@ class Compiler {
   void create_val_dec_func();
   void create_output_func();
   void create_input_func();
-  void create_child_trampoline_func();
 
   // LLVM context that owns and manages the core LLVM data structures.
   std::unique_ptr<llvm::LLVMContext> context_;
@@ -71,7 +70,6 @@ class Compiler {
   llvm::Function* val_dec_func_;
   llvm::Function* output_func_;
   llvm::Function* input_func_;
-  llvm::Function* child_trampoline_func_;
 
   // Vector of basic blocks, one for each instruction in the source.
   std::vector<llvm::BasicBlock*> block_addrs_;
